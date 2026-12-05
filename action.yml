@@ -1,0 +1,46 @@
+name: Setup Pratique
+description: Install npm, PyPI, Go, Composer, Maven, Gradle and NuGet packages through your Pratique package firewall.
+author: pratiquedev
+branding:
+  icon: shield
+  color: yellow
+
+inputs:
+  server:
+    description: Your Pratique server, for example https://pratique.example.com
+    required: true
+  token:
+    description: A bot token for this repository, from `pratique token create --bot`. Keep it in a secret.
+    required: true
+  doctor:
+    description: Fail the step unless every installed package manager really uses Pratique.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Connect to Pratique
+      shell: bash
+      env:
+        PRATIQUE_SERVER: ${{ inputs.server }}
+        PRATIQUE_TOKEN: ${{ inputs.token }}
+        PRATIQUE_DOCTOR: ${{ inputs.doctor }}
+      run: |
+        set -euo pipefail
+        if [ -z "$PRATIQUE_TOKEN" ]; then
+          echo "::error::setup-pratique: the token input is empty; is the secret set for this repository (forks get no secrets)?"
+          exit 1
+        fi
+        echo "::add-mask::$PRATIQUE_TOKEN"
+        case "$RUNNER_OS" in Linux) os=linux ext= ;; macOS) os=darwin ext= ;; Windows) os=windows ext=.exe ;; *) echo "::error::setup-pratique: unsupported runner $RUNNER_OS"; exit 1 ;; esac
+        case "$RUNNER_ARCH" in X64) arch=amd64 ;; ARM64) arch=arm64 ;; *) echo "::error::setup-pratique: unsupported CPU $RUNNER_ARCH"; exit 1 ;; esac
+        server=${PRATIQUE_SERVER%/}
+        dir="$RUNNER_TEMP/pratique-connect-bin"
+        mkdir -p "$dir"
+        # From the server itself, so the client always matches its version.
+        curl -fsSL --retry 3 "$server/connect/download/pratique-connect-$os-$arch$ext" -o "$dir/pratique-connect$ext"
+        chmod +x "$dir/pratique-connect$ext"
+        printf '%s\n' "$PRATIQUE_TOKEN" | "$dir/pratique-connect$ext" login "$server" --token-stdin
+        if [ "$PRATIQUE_DOCTOR" = "true" ]; then "$dir/pratique-connect$ext" doctor; fi
+        # No logout at the end of the job: it would revoke the repository's shared bot token.
+        echo "$dir" >> "$GITHUB_PATH"
