@@ -26,5 +26,5 @@ pratique token create --bot --days 365
 
 Runs on Linux, macOS and Windows runners, x64 and ARM64. `pratique-connect` stays on the `PATH` for later steps.
 
-Put this step **before** `actions/setup-node`, `setup-python` or `setup-go` caches are restored: packages that come
-out of a cache never reach Pratique, so a cache filled before the switch skips its checks.
+Caches restored by `actions/setup-node`, `setup-python`, `setup-go` or `actions/cache` can hold packages downloaded
+before you added this step, and those never reach Pratique. Clear those caches, or change their key, once.
