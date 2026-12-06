@@ -1,0 +1,59 @@
+name: Pratique record
+description: Report this run to Pratique as a build, and the default branch's lockfiles as the repository's project.
+author: pratiquedev
+branding:
+  icon: shield
+  color: yellow
+
+inputs:
+  server:
+    description: Your Pratique server, for example https://pratique.example.com
+    required: true
+  token:
+    description: The repository's bot token. Keep it in a secret.
+    required: true
+  status:
+    description: The job's result, success, failure or cancelled. Pass job.status
+    default: success
+  paths:
+    description: Lockfiles or folders to scan, separated by spaces
+    default: .
+  version:
+    description: The pratique release whose CLI does the reporting
+    default: 0.3.0
+
+runs:
+  using: composite
+  steps:
+    - name: Record build and project in Pratique
+      shell: bash
+      env:
+        PRATIQUE_PUBLIC_URL: ${{ inputs.server }}
+        PRATIQUE_TOKEN: ${{ inputs.token }}
+        PRATIQUE_STATUS: ${{ inputs.status }}
+        PRATIQUE_PATHS: ${{ inputs.paths }}
+        PRATIQUE_VERSION: ${{ inputs.version }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        set -euo pipefail
+        if [ -z "$PRATIQUE_TOKEN" ]; then
+          echo "::error::pratique record: the token input is empty; is the secret set for this repository (forks get no secrets)?"
+          exit 1
+        fi
+        echo "::add-mask::$PRATIQUE_TOKEN"
+        [ "$RUNNER_OS" = Linux ] || { echo "::error::pratique record: runs on Linux runners only"; exit 1; }
+        case "$RUNNER_ARCH" in X64) arch=amd64 ;; ARM64) arch=arm64 ;; *) echo "::error::pratique record: unsupported CPU $RUNNER_ARCH"; exit 1 ;; esac
+        dir="$RUNNER_TEMP/pratique-cli"
+        bin="pratique-$PRATIQUE_VERSION-linux-$arch"
+        mkdir -p "$dir" && cd "$dir"
+        base="https://github.com/pratiquedev/pratique/releases/download/v$PRATIQUE_VERSION"
+        curl -fsSL --retry 3 -O "$base/$bin" -O "$base/SHA256SUMS"
+        grep " \*\?$bin\$" SHA256SUMS | sha256sum -c -
+        chmod +x "$bin"
+        cd "$GITHUB_WORKSPACE"
+        read -ra paths <<<"$PRATIQUE_PATHS"
+        # Only the default branch defines what the project depends on; every run is a build.
+        if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
+          "$dir/$bin" inventory --project "$GITHUB_REPOSITORY" "${paths[@]}"
+        fi
+        "$dir/$bin" build record --status "$PRATIQUE_STATUS" "${paths[@]}"
