@@ -47,9 +47,9 @@ if a package the build used is reported as malware.
 | `token` | required | The repository's bot token |
 | `status` | `success` | The job's result: pass `${{ job.status }}` |
 | `paths` | `.` | Lockfiles or folders to scan, separated by spaces. Name the real lockfiles if test fixtures hold broken ones |
-| `version` | `0.3.0` | The `pratique` release that does the reporting, checked against its `SHA256SUMS` |
+| `version` | `0.3.0` | The `ghcr.io/pratiquedev/pratique` image tag that does the reporting |
 
-Linux runners only.
+Linux runners only, since it runs the CLI with Docker.
 
 Caches restored by `actions/setup-node`, `setup-python`, `setup-go` or `actions/cache` can hold packages downloaded
 before you added this step, and those never reach Pratique. Clear those caches, or change their key, once.
