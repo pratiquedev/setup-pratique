@@ -19,7 +19,7 @@ inputs:
     description: Lockfiles or folders to scan, separated by spaces
     default: .
   version:
-    description: The pratique release whose CLI does the reporting
+    description: The ghcr.io/pratiquedev/pratique image tag whose CLI does the reporting
     default: 0.3.0
 
 runs:
@@ -42,18 +42,17 @@ runs:
         fi
         echo "::add-mask::$PRATIQUE_TOKEN"
         [ "$RUNNER_OS" = Linux ] || { echo "::error::pratique record: runs on Linux runners only"; exit 1; }
-        case "$RUNNER_ARCH" in X64) arch=amd64 ;; ARM64) arch=arm64 ;; *) echo "::error::pratique record: unsupported CPU $RUNNER_ARCH"; exit 1 ;; esac
-        dir="$RUNNER_TEMP/pratique-cli"
-        bin="pratique-$PRATIQUE_VERSION-linux-$arch"
-        mkdir -p "$dir" && cd "$dir"
-        base="https://github.com/pratiquedev/pratique/releases/download/v$PRATIQUE_VERSION"
-        curl -fsSL --retry 3 -O "$base/$bin" -O "$base/SHA256SUMS"
-        grep " \*\?$bin\$" SHA256SUMS | sha256sum -c -
-        chmod +x "$bin"
-        cd "$GITHUB_WORKSPACE"
         read -ra paths <<<"$PRATIQUE_PATHS"
+        # The public image carries the pratique CLI; the job's GitHub variables name the build.
+        pratique() {
+          docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" -w /src \
+            -e PRATIQUE_PUBLIC_URL -e PRATIQUE_TOKEN -e GITHUB_ACTIONS -e GITHUB_SERVER_URL -e GITHUB_REPOSITORY \
+            -e GITHUB_RUN_ID -e GITHUB_RUN_NUMBER -e GITHUB_SHA -e GITHUB_REF_NAME \
+            "ghcr.io/pratiquedev/pratique:$PRATIQUE_VERSION" "$@"
+        }
+        docker pull -q "ghcr.io/pratiquedev/pratique:$PRATIQUE_VERSION" >/dev/null
         # Only the default branch defines what the project depends on; every run is a build.
         if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
-          "$dir/$bin" inventory --project "$GITHUB_REPOSITORY" "${paths[@]}"
+          pratique inventory --project "$GITHUB_REPOSITORY" "${paths[@]}"
         fi
-        "$dir/$bin" build record --status "$PRATIQUE_STATUS" "${paths[@]}"
+        pratique build record --status "$PRATIQUE_STATUS" "${paths[@]}"
